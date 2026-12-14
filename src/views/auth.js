@@ -6,21 +6,12 @@ import { setSession, loadMe, currentUser } from '../session.js';
 import { pendingRef, pendingRefName, clearRef } from '../lib/ref.js';
 import { maybeAffiliateInvite } from '../components/affiliate-invite.js';
 
-export const DEMO_ACCOUNTS = [
-  { email: 'admin@vhub.vn', label: 'Quản trị viên' },
-  { email: 'giamdoc@vhub.vn', label: 'Giám đốc vận hành' },
-  { email: 'quanly@vhub.vn', label: 'Quản lý - giám sát' },
-  { email: 'nhanvien@vhub.vn', label: 'Nhân viên' },
-  { email: 'khach@vhub.vn', label: 'Khách' },
-];
-export const DEMO_PASSWORD = 'Vhub@2024';
-
 function landingFor(user) {
   return user && user.role !== 'guest' ? '#/dashboard' : '#/my-bookings';
 }
 
 async function finishAuth(data) {
-  setSession(data.token, data.user, []);
+  setSession(data.user, []);
   await loadMe();
   return currentUser();
 }
@@ -55,34 +46,6 @@ function registerFields() {
         '<input type="password" id="au-confirm" name="confirm" autocomplete="new-password" required></div>' +
     '</div>' +
     '<p class="auth-note"><i class="fa-solid fa-envelope"></i> Email này dùng để nhận xác nhận khi booking được duyệt.</p>'
-  );
-}
-
-function demoTable() {
-  return (
-    '<div class="auth-demo">' +
-      '<div class="auth-demo-title"><i class="fa-solid fa-key"></i> Tài khoản dùng thử</div>' +
-      '<div class="auth-demo-list">' +
-      DEMO_ACCOUNTS.map(
-        (a) =>
-          `<button type="button" class="demo-chip" data-email="${esc(a.email)}">` +
-          `<b>${esc(a.label)}</b><span>${esc(a.email)}</span></button>`
-      ).join('') +
-      '</div>' +
-      `<p class="muted">Mật khẩu chung: <b>${esc(DEMO_PASSWORD)}</b> — hãy đổi mật khẩu sau khi đăng nhập.</p>` +
-    '</div>'
-  );
-}
-
-function wireDemoChips(root) {
-  root.querySelectorAll('.demo-chip').forEach((chip) =>
-    chip.addEventListener('click', () => {
-      const email = root.querySelector('#au-email');
-      const pass = root.querySelector('#au-password');
-      if (email) email.value = chip.dataset.email;
-      if (pass) pass.value = DEMO_PASSWORD;
-      if (pass) pass.focus();
-    })
   );
 }
 
@@ -124,7 +87,6 @@ function wirePageAuth(el, mode, next) {
   const form = el.querySelector('#auth-form');
   const errorBox = el.querySelector('#au-error');
   const submit = el.querySelector('#au-submit');
-  wireDemoChips(el);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -163,7 +125,6 @@ export function renderLogin(el) {
               '<i class="fa-solid fa-right-to-bracket"></i> Đăng nhập</button>' +
             '<p class="auth-switch">Chưa có tài khoản? <a href="#/register">Đăng ký ngay</a></p>' +
           '</form>' +
-          demoTable() +
         '</div>' +
       '</section>' +
     '</div>';
@@ -218,7 +179,6 @@ export function openAuthModal({ mode = 'login', message = '', onDone = null } = 
     },
   });
 
-  wireDemoChips(modal.el);
   const toggle = modal.el.querySelector('#auth-toggle');
   if (toggle) {
     toggle.addEventListener('click', (e) => {

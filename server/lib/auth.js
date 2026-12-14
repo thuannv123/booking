@@ -1,5 +1,6 @@
 // Xác thực + phân quyền của V-HUB (tài khoản riêng của app, không phụ thuộc Nexrall).
-// Mật khẩu: PBKDF2-SHA256. Phiên: token HMAC-SHA256 tự chứa (không cần bảng session).
+// Mật khẩu: PBKDF2-SHA256. Phiên: token HMAC-SHA256 tự chứa (không cần bảng session),
+// lưu trong cookie HttpOnly dùng chung cho *.v-hub.vn để JavaScript của trang không đọc được.
 
 const ITER = 100000;
 const enc = new TextEncoder();
@@ -100,17 +101,28 @@ async function hmac(value, env) {
 
 /* ---------- phiên đăng nhập ---------- */
 
+export const SESSION_DAYS = 30;
+
 export async function issueSession(userId, env) {
-  const payload = JSON.stringify({ u: userId, e: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+  const payload = JSON.stringify({ u: userId, e: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000 });
   const body = bytesToB64(enc.encode(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return body + '.' + (await hmac(body, env));
+}
+
+/** So sánh hai chuỗi với thời gian không phụ thuộc vị trí ký tự khác nhau. */
+function sameString(a, b) {
+  const x = String(a);
+  const y = String(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  return diff === 0;
 }
 
 export async function verifyToken(env, token) {
   const parts = String(token || '').split('.');
   if (parts.length !== 2) return null;
   const [body, sig] = parts;
-  if ((await hmac(body, env)) !== sig) return null;
+  if (!sameString(await hmac(body, env), sig)) return null;
   try {
     const json = JSON.parse(new TextDecoder().decode(b64ToBytes(body.replace(/-/g, '+').replace(/_/g, '/'))));
     if (!json || !json.u || !json.e || Number(json.e) < Date.now()) return null;
@@ -125,12 +137,99 @@ export function bearer(request) {
   return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
 }
 
+/* ---------- cookie phiên ---------- */
+
+// Trên HTTPS dùng tiền tố __Secure- (trình duyệt chỉ nhận khi có Secure). HTTP chỉ có khi chạy thử cục bộ.
+export const COOKIE_SECURE = '__Secure-vhub_session';
+export const COOKIE_LOCAL = 'vhub_session';
+
+function isHttps(request) {
+  return new URL(request.url).protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
+}
+
+/**
+ * Tên miền cookie: mặc định ".v-hub.vn" khi máy chủ chạy dưới v-hub.vn, để v-hub.vn và mọi website con
+ * dùng chung một lần đăng nhập. Đặt APP_COOKIE_DOMAIN để đổi; tên miền khác thì cookie chỉ thuộc máy chủ này.
+ */
+function cookieDomain(request, env) {
+  const host = new URL(request.url).hostname;
+  const wanted = String(env.APP_COOKIE_DOMAIN || '.v-hub.vn').replace(/^\.?/, '.');
+  return host === wanted.slice(1) || host.endsWith(wanted) ? wanted : '';
+}
+
+function cookieHeader(request, env, value, maxAge) {
+  const secure = isHttps(request);
+  const domain = cookieDomain(request, env);
+  return [
+    `${secure ? COOKIE_SECURE : COOKIE_LOCAL}=${value}`,
+    'Path=/',
+    domain ? `Domain=${domain}` : '',
+    `Max-Age=${maxAge}`,
+    'HttpOnly',
+    secure ? 'Secure' : '',
+    'SameSite=Lax',
+  ].filter(Boolean).join('; ');
+}
+
+export function sessionCookie(request, env, token) {
+  return cookieHeader(request, env, token, SESSION_DAYS * 24 * 60 * 60);
+}
+
+export function clearSessionCookie(request, env) {
+  return cookieHeader(request, env, '', 0);
+}
+
+export function cookieToken(request) {
+  const raw = request.headers.get('cookie') || '';
+  let local = '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const name = part.slice(0, i).trim();
+    const value = part.slice(i + 1).trim();
+    if (name === COOKIE_SECURE && value) return value;
+    if (name === COOKIE_LOCAL && value) local = value;
+  }
+  return local;
+}
+
+/** Gắn Set-Cookie vào một Response có sẵn. */
+export function withCookie(response, cookie) {
+  const headers = new Headers(response.headers);
+  headers.append('Set-Cookie', cookie);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/* ---------- chặn yêu cầu giả mạo từ website khác (CSRF) ---------- */
+
+const DEFAULT_ORIGINS = ['https://v-hub.vn', 'https://www.v-hub.vn'];
+
+export function allowedOrigin(request, env, origin) {
+  if (!origin) return false;
+  if (origin === new URL(request.url).origin) return true;
+  const extra = String(env.APP_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return DEFAULT_ORIGINS.includes(origin) || extra.includes(origin);
+}
+
+/**
+ * Yêu cầu ghi (POST/PUT/PATCH/DELETE) đi kèm cookie phải đến từ trang được phép. Trình duyệt luôn gửi
+ * header Origin với các yêu cầu này, nên thiếu Origin mà có cookie cũng bị chặn. Yêu cầu chỉ dùng
+ * Bearer token (công cụ, ứng dụng khác) không mang cookie nên không bị ảnh hưởng.
+ */
+export function csrfBlocked(request, env) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return false;
+  const origin = request.headers.get('origin') || '';
+  if (origin) return !allowedOrigin(request, env, origin);
+  return !!cookieToken(request);
+}
+
 const USER_COLS =
   'id,email,name,phone,company,role,created_at,affiliate_code,affiliate_active,commission_rate,referred_by';
 
 /** Người dùng hiện tại (null nếu chưa đăng nhập / token sai). */
 export async function currentUser(env, request) {
-  const token = bearer(request) || new URL(request.url).searchParams.get('token') || '';
+  // Không nhận token qua ?token= trên URL: URL dễ lọt vào log, lịch sử trình duyệt và header Referer.
+  const token = bearer(request) || cookieToken(request);
   if (!token) return null;
   const payload = await verifyToken(env, token);
   if (!payload) return null;

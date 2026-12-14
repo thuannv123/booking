@@ -259,24 +259,6 @@
 .auth-card .card-head { background: linear-gradient(90deg, rgba(242, 99, 44, 0.1), transparent 70%); }
 .auth-switch { font-size: 13px; color: var(--muted); text-align: center; margin-top: 12px; }
 .auth-switch a { color: var(--brand-2); font-weight: 600; }
-.auth-demo {
-  margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line);
-}
-.auth-demo-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 700; margin-bottom: 9px; display: flex; align-items: center; gap: 7px; }
-.auth-demo-title i { color: var(--brand); }
-.auth-demo-list { display: flex; flex-wrap: wrap; gap: 7px; }
-.demo-chip {
-  display: flex; flex-direction: column; gap: 1px; text-align: left;
-  padding: 7px 10px; border-radius: 10px;
-  border: 1px solid var(--line);
-  background: rgba(10, 17, 36, 0.9);
-  color: var(--text); font-family: inherit; font-size: 11.5px; cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.demo-chip:hover { border-color: rgba(242, 99, 44, 0.5); background: rgba(242, 99, 44, 0.1); }
-.demo-chip b { font-size: 12px; }
-.demo-chip span { color: var(--muted); font-size: 10.5px; }
-.auth-demo p { font-size: 12px; margin-top: 10px; color: var(--muted); }
 
 /* ---------- người dùng / phân quyền ---------- */
 .role-legend { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 14px; }

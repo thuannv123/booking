@@ -270,16 +270,10 @@ const SEED_PACKAGES = [
   { id: 'pkg-st-gameshow', kind: 'studio', name: 'Phim trường Gameshow', provider: 'V-HUB', price_day: 15000000, price_session: 6000000, night_fee: 900000, desc: 'Sàn đấu + khán đài cho gameshow. Bán theo buổi (4 giờ) hoặc theo ngày.' },
 ];
 
-// Tài khoản mẫu — mật khẩu dùng chung cho lần đầu, đổi ngay trong màn Người dùng.
+// Mật khẩu dùng chung của bộ tài khoản mẫu cũ. Không còn tạo tài khoản bằng mật khẩu này;
+// chỉ dùng để nhận ra tài khoản mẫu chưa đổi mật khẩu (xem lockDemoAccounts).
 export const DEMO_PASSWORD = 'Vhub@2024';
-
-const SEED_USERS = [
-  { email: 'admin@vhub.vn', name: 'Quản trị V-HUB', role: 'admin', phone: '0900 000 001' },
-  { email: 'giamdoc@vhub.vn', name: 'Giám đốc vận hành', role: 'director', phone: '0900 000 002' },
-  { email: 'quanly@vhub.vn', name: 'Quản lý - giám sát', role: 'manager', phone: '0900 000 003' },
-  { email: 'nhanvien@vhub.vn', name: 'Nhân viên điều phối', role: 'staff', phone: '0900 000 004' },
-  { email: 'khach@vhub.vn', name: 'Khách hàng demo', role: 'guest', phone: '0900 000 005' },
-];
+export const DEMO_EMAILS = ['admin@vhub.vn', 'giamdoc@vhub.vn', 'quanly@vhub.vn', 'nhanvien@vhub.vn', 'khach@vhub.vn'];
 
 /**
  * Danh mục khởi tạo chạy MỘT lần cho mỗi workspace.
@@ -318,19 +312,17 @@ export async function ensureWorkspace(env) {
     )
   );
 
+  // Cơ sở dữ liệu trống: chỉ tạo quản trị viên đầu tiên khi có APP_ADMIN_EMAIL và APP_ADMIN_PASSWORD
+  // (đặt trong biến môi trường Nexrall, xoá sau khi đăng nhập và đổi mật khẩu).
   const userRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM app_users').first();
-  if (Number(userRow && userRow.n ? userRow.n : 0) === 0) {
-    const stmts = [];
-    for (const u of SEED_USERS) {
-      const { hashB64, saltB64 } = await hashPassword(DEMO_PASSWORD);
-      stmts.push(
-        env.DB.prepare(
-          `INSERT OR IGNORE INTO app_users (id,email,password_hash,salt,name,phone,company,role,created_at)
-           VALUES (?,?,?,?,?,?,?,?,?)`
-        ).bind(crypto.randomUUID(), u.email, hashB64, saltB64, u.name, u.phone, 'V-HUB', u.role, now)
-      );
-    }
-    await env.DB.batch(stmts);
+  const adminEmail = String(env.APP_ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminPassword = String(env.APP_ADMIN_PASSWORD || '');
+  if (Number(userRow && userRow.n ? userRow.n : 0) === 0 && adminEmail && adminPassword.length >= 10) {
+    const { hashB64, saltB64 } = await hashPassword(adminPassword);
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO app_users (id,email,password_hash,salt,name,phone,company,role,created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`
+    ).bind(crypto.randomUUID(), adminEmail, hashB64, saltB64, 'Quản trị V-HUB', '', 'V-HUB', 'admin', now).run();
   }
 
   try {

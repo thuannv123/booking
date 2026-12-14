@@ -1,31 +1,28 @@
 // Phiên đăng nhập của người dùng V-HUB.
-// Token chỉ là "chìa khoá" thiết bị — dữ liệu thật luôn nằm ở server (env.DB).
-const KEY = 'vhub_token';
+// Token nằm trong cookie HttpOnly do máy chủ đặt (JavaScript không đọc được); trình duyệt tự gửi kèm.
+// Trang chỉ giữ thông tin người dùng trong bộ nhớ, đọc lại từ /api/auth/me mỗi lần mở.
+// LEGACY_KEY: token cũ từng lưu trong localStorage, còn dùng tới khi hết hạn rồi bị xoá.
+const LEGACY_KEY = 'vhub_token';
 
 let _user = null;
 let _caps = [];
 
 export function token() {
   try {
-    return localStorage.getItem(KEY) || '';
+    return localStorage.getItem(LEGACY_KEY) || '';
   } catch (_) {
     return '';
   }
 }
 
-export function setSession(nextToken, user, caps) {
-  try {
-    if (nextToken) localStorage.setItem(KEY, nextToken);
-  } catch (_) {
-    /* chế độ riêng tư có thể chặn localStorage */
-  }
+export function setSession(user, caps) {
   _user = user || null;
   _caps = Array.isArray(caps) ? caps : [];
 }
 
 export function clearSession() {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(LEGACY_KEY);
   } catch (_) {
     /* bỏ qua */
   }
@@ -61,20 +58,16 @@ export function roleLabel(role) {
   );
 }
 
-/** Đọc lại thông tin người dùng từ server (nguồn xác thực là token đã ký). */
+/** Đọc lại thông tin người dùng từ server (nguồn xác thực là cookie phiên đã ký). */
 export async function loadMe() {
-  if (!token()) {
-    _user = null;
-    _caps = [];
-    return null;
-  }
   try {
-    const res = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token() } });
+    const headers = token() ? { Authorization: 'Bearer ' + token() } : {};
+    const res = await fetch('/api/auth/me', { headers, credentials: 'same-origin' });
     if (!res.ok) throw new Error('me failed');
     const data = await res.json();
     _user = data.user || null;
     _caps = data.caps || [];
-    if (!data.user) clearSession();
+    if (!data.user && token()) clearSession();
   } catch (_) {
     _user = null;
     _caps = [];
@@ -82,7 +75,12 @@ export async function loadMe() {
   return _user;
 }
 
-export function logout() {
+export async function logout() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch (_) {
+    /* mất mạng: vẫn xoá phía trình duyệt */
+  }
   clearSession();
   location.hash = '#/home';
 }

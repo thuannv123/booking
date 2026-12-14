@@ -3,6 +3,7 @@ import { ensureWorkspace } from '../lib/db.js';
 import { attachReferral } from '../lib/affiliate.js';
 import {
   ROLES, CAPS, can, guard, issueSession, currentUser, hashPassword, verifyPassword,
+  sessionCookie, clearSessionCookie, withCookie,
 } from '../lib/auth.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -73,8 +74,10 @@ export async function register(request, env) {
   await attachReferral(env, id, str(body.ref, 32)).catch(() => null);
 
   const created = await env.DB.prepare('SELECT * FROM app_users WHERE id=?').bind(id).first();
+  // Token chỉ nằm trong cookie HttpOnly, không trả trong JSON để JavaScript của trang không cầm được.
   const token = await issueSession(id, env);
-  return json({ token, user: publicUser(created || { id, email, name, phone, company, role: 'guest', created_at: now }) }, 201);
+  const user = publicUser(created || { id, email, name, phone, company, role: 'guest', created_at: now });
+  return withCookie(json({ user }, 201), sessionCookie(request, env, token));
 }
 
 export async function login(request, env) {
@@ -99,7 +102,12 @@ export async function login(request, env) {
   const fresh = attached ? await env.DB.prepare('SELECT * FROM app_users WHERE id=?').bind(row.id).first() : row;
 
   const token = await issueSession(row.id, env);
-  return json({ token, user: publicUser(fresh || row) });
+  return withCookie(json({ user: publicUser(fresh || row) }), sessionCookie(request, env, token));
+}
+
+/** Xoá cookie phiên trên trình duyệt này (token tự chứa nên không có gì để xoá ở máy chủ). */
+export async function logout(request, env) {
+  return withCookie(json({ ok: true }), clearSessionCookie(request, env));
 }
 
 export async function me(request, env) {

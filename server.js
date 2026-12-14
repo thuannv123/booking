@@ -1,6 +1,6 @@
 import { migrate } from './server/lib/db.js';
 import { json, notFound, bad } from './server/lib/http.js';
-import { guard } from './server/lib/auth.js';
+import { guard, csrfBlocked } from './server/lib/auth.js';
 import * as studios from './server/routes/studios.js';
 import * as customers from './server/routes/customers.js';
 import * as bookings from './server/routes/bookings.js';
@@ -24,6 +24,7 @@ export async function handle(request, env) {
 
   try {
     if (path === '/api/health') return json({ ok: true });
+    if (csrfBlocked(request, env)) return bad('Yêu cầu không đến từ trang được phép', 403);
     if (path === '/api/__cron' || path === '/api/__job' || path === '/api/__alarm') return json({ ok: true });
 
     /* ---------------- công khai (khách chưa đăng nhập) ---------------- */
@@ -36,6 +37,7 @@ export async function handle(request, env) {
     /* ---------------- xác thực ---------------- */
     if (path === '/api/auth/register' && method === 'POST') return auth.register(request, env);
     if (path === '/api/auth/login' && method === 'POST') return auth.login(request, env);
+    if (path === '/api/auth/logout' && method === 'POST') return auth.logout(request, env);
     if (path === '/api/auth/me' && method === 'GET') return auth.me(request, env);
     if (path === '/api/auth/password' && method === 'PUT') return auth.changePassword(request, env);
     if (path === '/api/auth/users' && method === 'GET') return auth.listUsers(request, env);

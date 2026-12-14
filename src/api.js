@@ -1,7 +1,7 @@
 import { token, clearSession } from './session.js';
 
 export async function api(path, options = {}) {
-  const opts = { method: options.method || 'GET', headers: {} };
+  const opts = { method: options.method || 'GET', headers: {}, credentials: 'same-origin' };
   const authToken = token();
   if (authToken) opts.headers.Authorization = 'Bearer ' + authToken;
   if (options.body !== undefined) {

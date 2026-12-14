@@ -162,8 +162,7 @@ function renderTopbar() {
   const lo = box.querySelector('#menu-logout');
   if (lo)
     lo.addEventListener('click', () => {
-      logout();
-      loadMe().then(() => render());
+      logout().then(() => render());
     });
 }
 
