@@ -32,6 +32,9 @@ async function rateLimit(request, key, limit, windowSeconds) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key, limit, windowSeconds }),
+      // Gọi lại chính tên miền này có lúc treo ~20 giây, làm đăng nhập/đăng ký quá chậm.
+      // Quá 2 giây thì bỏ qua (như khi hạ tầng lỗi) để khách không phải chờ.
+      signal: AbortSignal.timeout(2000),
     });
     const data = await res.json();
     return data.allowed !== false;
